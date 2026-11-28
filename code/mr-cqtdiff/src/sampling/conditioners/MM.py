@@ -100,15 +100,16 @@ class MomentMatching(BaseConditioner):
                 x,
                 latent_gradient,
             )[0]
+            
             # Not needed if returning a score correction instead of updating the diffusion state.
             #gradient = diffusion_variance * gradient
 
-        # Apply the same xi-based normalization used by DPS.
+        # Apply the same xi-based scaling and normalization by gradient norm used by DPS.
         normguide = torch.linalg.vector_norm(gradient) / self.args.audio_len**0.5
         scale = self.xi / (normguide * t_i + 1e-6)
 
         #quick manual override
-        #scale = self.xi
+        #scale = 1
 
         # Retain DPS's gradient clipping heuristic before scaling the correction.
         if self.threshold_on_grads is not None and self.threshold_on_grads > 0:

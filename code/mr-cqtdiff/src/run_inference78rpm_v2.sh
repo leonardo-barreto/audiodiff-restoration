@@ -1,8 +1,16 @@
+# --------------------------------
+# Made entirely by Github Copilot
+# --------------------------------
+
+
 #!/bin/bash
 
 source /home/leonardo.barreto/Documents/pesquisa/mestrado/audiodiff-restoration-project/python-envs/venv-mrcqtdiff/bin/activate
 
 conf=conf_inference78rpm.yaml
+
+#choose CUDA device
+gpu=${GPU:-1}
 
 name="MR-CQTDiff_44k_MAESTRO"
 PATH_EXPERIMENT=experiments/$name
@@ -26,7 +34,6 @@ measurement_noise_sigma=0.0
 base_path=/home/leonardo.barreto/Documents/pesquisa/mestrado/audiodiff-restoration-project/audio-examples
 noisy_audio=$base_path/panel-1/noisy/midsum_short.wav
 restored_dir=$base_path/panel-1/restored/conditioner_tests
-mkdir -p "$restored_dir"
 
 #build parameter tags
 network_tag=MRCQTDiff
@@ -34,6 +41,8 @@ conditioner_tag=$(echo "$conditioner" | tr '[:lower:]' '[:upper:]')
 xi_tag=$(echo "$xi" | tr -d '.')
 noisy_name=$(basename "$noisy_audio")
 noisy_stem=${noisy_name%.*}
+restored_dir="$restored_dir/$noisy_stem"
+mkdir -p "$restored_dir"
 output_name="${noisy_stem}_${network_tag}_${conditioner_tag}_T${T}_xi${xi_tag}"
 
 if [ "${conditioner,,}" = "mm" ]; then
@@ -42,6 +51,12 @@ fi
 
 output_file="${restored_dir}/${output_name}.wav"
 run_times_file="${restored_dir}/run_times.txt"
+
+gpu_name=$(nvidia-smi --query-gpu=name --format=csv,noheader -i "$gpu" 2>/dev/null | head -n 1 | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+if [ -z "$gpu_name" ]; then
+  echo "Could not determine GPU name for CUDA device $gpu" >&2
+  exit 1
+fi
 
 mkdir -p "$PATH_EXPERIMENT"
 
@@ -62,6 +77,7 @@ fi
 
 python inference_78rpm.py --config-name=$conf \
   network=$network \
+  gpu=$gpu \
   conditioner=$conditioner \
   checkpoint=$ckpt \
   model_dir=$PATH_EXPERIMENT \
@@ -78,6 +94,6 @@ elapsed_seconds=$((end_seconds - start_seconds))
 elapsed_minutes=$((elapsed_seconds / 60))
 elapsed_remainder=$((elapsed_seconds % 60))
 
-printf '%s: %dm %02ds\n' "$output_name.wav" "$elapsed_minutes" "$elapsed_remainder" >> "$run_times_file"
+printf '%s: %dm %02ds (%s)\n' "$output_name.wav" "$elapsed_minutes" "$elapsed_remainder" "$gpu_name" >> "$run_times_file"
 
 exit "$run_status"

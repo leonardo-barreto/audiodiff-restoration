@@ -1,8 +1,16 @@
+# --------------------------------
+# Made entirely by Github Copilot
+# --------------------------------
+
+
 #!/bin/bash
 
 source /home/leonardo.barreto/Documents/pesquisa/mestrado/audiodiff-restoration-project/python-envs/venv-mrcqtdiff/bin/activate
 
 conf=${CONF:-conf_inference78rpm.yaml}
+
+#choose CUDA device
+gpu=${GPU:-1}
 
 name=${NAME:-MR-CQTDiff_44k_MAESTRO}
 PATH_EXPERIMENT=${PATH_EXPERIMENT:-experiments/$name}
@@ -26,7 +34,6 @@ measurement_noise_sigma=${MEASUREMENT_NOISE_SIGMA:-0.0}
 base_path=${BASE_PATH:-/home/leonardo.barreto/Documents/pesquisa/mestrado/audiodiff-restoration-project/audio-examples}
 noisy_audio=${NOISY_AUDIO:-$base_path/panel-1/noisy/midsum_short.wav}
 restored_dir=${RESTORED_DIR:-$base_path/panel-1/restored/conditioner_tests}
-mkdir -p "$restored_dir"
 
 #build parameter tags
 network_tag=${NETWORK_TAG:-MRCQTDiff}
@@ -35,6 +42,8 @@ xi_normalized=$(echo "$xi" | sed 's/0*$//')
 xi_tag=$(echo "$xi_normalized" | tr -d '.')
 noisy_name=$(basename "$noisy_audio")
 noisy_stem=${noisy_name%.*}
+restored_dir="$restored_dir/$noisy_stem"
+mkdir -p "$restored_dir"
 output_name="${noisy_stem}_${network_tag}_${conditioner_tag}_T${T}_xi${xi_tag}"
 
 if [ "${conditioner,,}" = "mm" ]; then
@@ -43,6 +52,12 @@ fi
 
 output_file="${restored_dir}/${output_name}.wav"
 run_times_file="${restored_dir}/run_times.txt"
+
+gpu_name=$(nvidia-smi --query-gpu=name --format=csv,noheader -i "$gpu" 2>/dev/null | head -n 1 | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+if [ -z "$gpu_name" ]; then
+  echo "Could not determine GPU name for CUDA device $gpu" >&2
+  exit 1
+fi
 
 mkdir -p "$PATH_EXPERIMENT"
 
@@ -63,6 +78,7 @@ fi
 
 python inference_78rpm.py --config-name=$conf \
   network=$network \
+  gpu=$gpu \
   conditioner=$conditioner \
   checkpoint=$ckpt \
   model_dir=$PATH_EXPERIMENT \
@@ -79,6 +95,6 @@ elapsed_seconds=$((end_seconds - start_seconds))
 elapsed_minutes=$((elapsed_seconds / 60))
 elapsed_remainder=$((elapsed_seconds % 60))
 
-printf '%s: %dm %02ds\n' "$output_name.wav" "$elapsed_minutes" "$elapsed_remainder" >> "$run_times_file"
+printf '%s: %dm %02ds (%s)\n' "$output_name.wav" "$elapsed_minutes" "$elapsed_remainder" "$gpu_name" >> "$run_times_file"
 
 exit "$run_status"
